@@ -1,0 +1,93 @@
+# ros_gz_bridge.yaml
+# ──────────────────────────────────────────────────────────────────
+# Gazebo (gz) ↔ ROS2 topic köprüleri
+#
+# direction:
+#   GZ_TO_ROS  → Gazebo'dan ROS2'ye
+#   ROS_TO_GZ  → ROS2'den Gazebo'ya
+#   BIDIRECTIONAL → çift yönlü
+# ──────────────────────────────────────────────────────────────────
+
+# Saat senkronizasyonu
+- ros_topic_name: /clock
+  gz_topic_name: /clock
+  ros_type_name: rosgraph_msgs/msg/Clock
+  gz_type_name: gz.msgs.Clock
+  direction: GZ_TO_ROS
+
+# Odometry
+- ros_topic_name: /robotnik/odom
+  gz_topic_name: /robotnik/odom
+  ros_type_name: nav_msgs/msg/Odometry
+  gz_type_name: gz.msgs.Odometry
+  direction: GZ_TO_ROS
+
+# cmd_vel (Nav2 → Gazebo)
+- ros_topic_name: /robotnik/cmd_vel
+  gz_topic_name: /robotnik/cmd_vel
+  ros_type_name: geometry_msgs/msg/Twist
+  gz_type_name: gz.msgs.Twist
+  direction: ROS_TO_GZ
+
+# TF (odom → base_footprint — diff-drive plugin yayınlar)
+- ros_topic_name: /tf
+  gz_topic_name: /tf
+  ros_type_name: tf2_msgs/msg/TFMessage
+  gz_type_name: gz.msgs.Pose_V
+  direction: GZ_TO_ROS
+
+# TF static
+- ros_topic_name: /tf_static
+  gz_topic_name: /tf_static
+  ros_type_name: tf2_msgs/msg/TFMessage
+  gz_type_name: gz.msgs.Pose_V
+  direction: GZ_TO_ROS
+
+# Ön LiDAR
+- ros_topic_name: /robotnik/scan_front
+  gz_topic_name: /robotnik/scan_front
+  ros_type_name: sensor_msgs/msg/LaserScan
+  gz_type_name: gz.msgs.LaserScan
+  direction: GZ_TO_ROS
+
+# Arka LiDAR
+- ros_topic_name: /robotnik/scan_rear
+  gz_topic_name: /robotnik/scan_rear
+  ros_type_name: sensor_msgs/msg/LaserScan
+  gz_type_name: gz.msgs.LaserScan
+  direction: GZ_TO_ROS
+
+# Kamera RGB
+- ros_topic_name: /robotnik/camera/color/image_raw
+  gz_topic_name: /robotnik/camera/color/image_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+
+# Kamera derinlik
+- ros_topic_name: /robotnik/camera/depth/image_raw
+  gz_topic_name: /robotnik/camera/depth/image_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+
+# Nokta bulutu
+- ros_topic_name: /robotnik/camera/depth/points
+  gz_topic_name: /robotnik/camera/depth/points
+  ros_type_name: sensor_msgs/msg/PointCloud2
+  gz_type_name: gz.msgs.PointCloudPacked
+  direction: GZ_TO_ROS
+
+# IMU
+- ros_topic_name: /robotnik/imu/data
+  gz_topic_name: /robotnik/imu/data
+  ros_type_name: sensor_msgs/msg/Imu
+  gz_type_name: gz.msgs.IMU
+  direction: GZ_TO_ROS
+
+# Joint states (tekerlek pozisyonları)
+- ros_topic_name: /joint_states
+  gz_topic_name: /world/indoor_nav/model/robotnik_mecanum/joint_state
+  ros_type_name: sensor_msgs/msg/JointState
+  gz_type_name: gz.msgs.Model
+  direction: GZ_TO_ROS

@@ -1,0 +1,407 @@
+# nav2_params.yaml
+# ══════════════════════════════════════════════════════════════════
+#  Robotnik Mecanum — Nav2 Jazzy Parametre Dosyası
+#
+#  İçerik:
+#    1. amcl            → Monte Carlo lokalizasyon
+#    2. map_server       → Önceden bilinen haritayı yükler
+#    3. global_costmap   → Tüm harita üzerinde maliyet katmanı
+#    4. local_costmap    → Robot etrafında anlık engel katmanı
+#    5. planner_server   → Global rota planlayıcı (NavFn)
+#    6. controller_server→ Lokal kontrolcü (DWB)
+#    7. bt_navigator     → Behavior Tree yöneticisi
+#    8. recoveries       → Kurtarma davranışları
+#    9. lifecycle_manager→ Node yaşam döngüsü
+# ══════════════════════════════════════════════════════════════════
+
+# ── 1. AMCL (Adaptive Monte Carlo Localization) ────────────────
+amcl:
+  ros__parameters:
+    use_sim_time: true
+
+    # Parçacık filtresi boyutu
+    min_particles: 500
+    max_particles: 2000
+    alpha1: 0.2          # Dönme gürültüsü (dönme kaynaklı)
+    alpha2: 0.2          # Dönme gürültüsü (ilerleme kaynaklı)
+    alpha3: 0.2          # İlerleme gürültüsü (ilerleme kaynaklı)
+    alpha4: 0.2          # İlerleme gürültüsü (dönme kaynaklı)
+    alpha5: 0.1          # Öteleme gürültüsü
+
+    # Lazer modeli
+    laser_model_type: "likelihood_field"
+    laser_max_range: 25.0
+    laser_min_range: 0.1
+    laser_likelihood_max_dist: 2.0
+    max_beams: 60
+    z_hit: 0.5
+    z_short: 0.05
+    z_max: 0.05
+    z_rand: 0.5
+
+    # Frame'ler
+    base_frame_id: "base_footprint"
+    odom_frame_id: "odom"
+    global_frame_id: "map"
+    scan_topic: "/robotnik/scan_front"
+
+    # Harita güncellemesi
+    update_min_d: 0.25   # Metre — bu kadar hareket edince güncelle
+    update_min_a: 0.2    # Radyan — bu kadar dönnce güncelle
+    resample_interval: 1
+    transform_tolerance: 1.0
+    recovery_alpha_slow: 0.001
+    recovery_alpha_fast: 0.1
+
+    # Başlangıç pozu (robotun spawn konumuyla eşleşmeli)
+    set_initial_pose: true
+    initial_pose:
+      x: -3.5
+      y: -3.5
+      z: 0.0
+      yaw: 0.0
+
+# ── 2. MAP SERVER ──────────────────────────────────────────────
+map_server:
+  ros__parameters:
+    use_sim_time: true
+    yaml_filename: ""    # slam_toolbox ile üretilen harita buraya gelecek
+
+# ── 3. GLOBAL COSTMAP ──────────────────────────────────────────
+#  Tüm haritayı kapsar. Statik katman + engel şişirme katmanı.
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: true
+      global_frame: map
+      robot_base_frame: base_footprint
+      update_frequency: 1.0     # Hz — global harita güncelleme hızı
+      publish_frequency: 1.0
+      resolution: 0.05          # 5 cm/piksel
+
+      # Robot gövde boyutları (mecanum — kare şekilde)
+      robot_radius: 0.38        # sqrt(0.3^2 + 0.25^2) ≈ 0.38
+
+      plugins:
+        - name: static_layer       # Önceden bilinen harita katmanı
+          type: "nav2_costmap_2d::StaticLayer"
+        - name: obstacle_layer     # Sensor verisiyle dinamik engeller
+          type: "nav2_costmap_2d::ObstacleLayer"
+        - name: inflation_layer    # Engel etrafında güvenli alan
+          type: "nav2_costmap_2d::InflationLayer"
+
+      static_layer:
+        map_subscribe_transient_local: true
+        enabled: true
+
+      obstacle_layer:
+        enabled: true
+        observation_sources: scan_front scan_rear
+        scan_front:
+          topic: /robotnik/scan_front
+          sensor_frame: front_laser_link
+          data_type: LaserScan
+          max_obstacle_height: 2.0
+          clearing: true
+          marking: true
+          raytrace_max_range: 20.0
+          obstacle_max_range: 10.0
+        scan_rear:
+          topic: /robotnik/scan_rear
+          sensor_frame: rear_laser_link
+          data_type: LaserScan
+          max_obstacle_height: 2.0
+          clearing: true
+          marking: true
+          raytrace_max_range: 20.0
+          obstacle_max_range: 10.0
+
+      inflation_layer:
+        enabled: true
+        inflation_radius: 0.55  # Robotun yarıçapı + güvenlik payı
+        cost_scaling_factor: 3.0
+
+# ── 4. LOCAL COSTMAP ───────────────────────────────────────────
+#  Yalnızca robot etrafındaki 4x4m alanı kapsar.
+#  Daha sık güncellenir — anlık engel tespiti için.
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: true
+      global_frame: odom
+      robot_base_frame: base_footprint
+      update_frequency: 5.0    # Hz
+      publish_frequency: 2.0
+      resolution: 0.05
+
+      # Rolling window — robot hareket ettikçe pencere kayar
+      rolling_window: true
+      width: 4
+      height: 4
+
+      robot_radius: 0.38
+
+      plugins:
+        - name: obstacle_layer
+          type: "nav2_costmap_2d::ObstacleLayer"
+        - name: inflation_layer
+          type: "nav2_costmap_2d::InflationLayer"
+
+      obstacle_layer:
+        enabled: true
+        observation_sources: scan_front scan_rear
+        scan_front:
+          topic: /robotnik/scan_front
+          sensor_frame: front_laser_link
+          data_type: LaserScan
+          max_obstacle_height: 2.0
+          clearing: true
+          marking: true
+          raytrace_max_range: 5.0
+          obstacle_max_range: 3.0
+        scan_rear:
+          topic: /robotnik/scan_rear
+          sensor_frame: rear_laser_link
+          data_type: LaserScan
+          max_obstacle_height: 2.0
+          clearing: true
+          marking: true
+          raytrace_max_range: 5.0
+          obstacle_max_range: 3.0
+
+      inflation_layer:
+        enabled: true
+        inflation_radius: 0.55
+        cost_scaling_factor: 3.0
+
+# ── 5. PLANNER SERVER (Global Planner) ────────────────────────
+#  NavFn: Dijkstra tabanlı global yol planlayıcı.
+#  Harita üzerinde başlangıçtan hedefe en kısa yolu bulur.
+planner_server:
+  ros__parameters:
+    use_sim_time: true
+    expected_planner_frequency: 1.0
+
+    planners:
+      - name: GridBased
+        type: nav2_navfn_planner/NavfnPlanner
+
+    GridBased:
+      use_astar: false      # false = Dijkstra, true = A*
+      allow_unknown: true   # Bilinmeyen alanda da yol planla
+      tolerance: 0.5        # Hedef toleransı (metre)
+
+# ── 6. CONTROLLER SERVER (Local Planner) ──────────────────────
+#  DWB: Dynamic Window Approach — lokal hız komutu üretir.
+#  Global yolu takip ederken anlık engellere tepki verir.
+controller_server:
+  ros__parameters:
+    use_sim_time: true
+    controller_frequency: 10.0   # Hz
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.001  # Mecanum: y hareketi var!
+    min_theta_velocity_threshold: 0.001
+
+    progress_checker_plugins: ["progress_checker"]
+    goal_checker_plugins: ["goal_checker"]
+    controller_plugins: ["FollowPath"]
+
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.5
+      movement_time_allowance: 10.0
+
+    goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.25
+      yaw_goal_tolerance: 0.25
+      stateful: true
+
+    FollowPath:
+      plugin: "dwb_core::DWBLocalPlanner"
+
+      # Hız sınırları — mecanum'a göre ayarlı
+      min_vel_x: -0.3
+      max_vel_x:  0.5
+      min_vel_y: -0.3      # Mecanum: y yönünde hareket edebilir
+      max_vel_y:  0.3
+      min_vel_theta: -1.0
+      max_vel_theta:  1.0
+      min_speed_xy: 0.0
+      max_speed_xy: 0.5
+      min_speed_theta: 0.0
+
+      # İvme sınırları
+      acc_lim_x: 1.0
+      acc_lim_y: 0.8
+      acc_lim_theta: 1.5
+      decel_lim_x: -1.5
+      decel_lim_y: -1.0
+      decel_lim_theta: -2.0
+
+      # Simülasyon
+      sim_time: 1.5
+      sim_granularity: 0.025
+      angular_sim_granularity: 0.025
+      vx_samples: 20
+      vy_samples: 10        # Mecanum: y örnekleme
+      vtheta_samples: 20
+
+      # Eleştirmenler (critics) — yol kalitesini değerlendirir
+      critics:
+        - "RotateToGoal"
+        - "Oscillation"
+        - "BaseObstacle"
+        - "GoalAlign"
+        - "PathAlign"
+        - "PathDist"
+        - "GoalDist"
+
+      BaseObstacle.scale: 0.02
+      PathAlign.scale: 32.0
+      PathAlign.forward_point_distance: 0.1
+      GoalAlign.scale: 24.0
+      GoalAlign.forward_point_distance: 0.1
+      PathDist.scale: 32.0
+      GoalDist.scale: 24.0
+      RotateToGoal.scale: 32.0
+      RotateToGoal.slowing_factor: 5.0
+      RotateToGoal.lookahead_time: -1.0
+
+# ── 7. BT NAVIGATOR ───────────────────────────────────────────
+#  Behavior Tree ile navigasyon görev yönetimi.
+#  İleride özel BT node'ları buraya eklenecek.
+bt_navigator:
+  ros__parameters:
+    use_sim_time: true
+    global_frame: map
+    robot_base_frame: base_footprint
+    odom_topic: /robotnik/odom
+    bt_loop_duration: 10        # ms
+    default_server_timeout: 20  # saniye
+    navigators: ["navigate_to_pose", "navigate_through_poses"]
+
+    navigate_to_pose:
+      plugin: "nav2_bt_navigator/NavigateToPoseNavigator"
+
+    navigate_through_poses:
+      plugin: "nav2_bt_navigator/NavigateThroughPosesNavigator"
+
+    # Varsayılan BT dosyası (nav2_bt_navigator paketinde mevcut)
+    default_nav_to_pose_bt_xml: ""
+    default_nav_through_poses_bt_xml: ""
+
+    plugin_lib_names:
+      - nav2_compute_path_to_pose_action_bt_node
+      - nav2_compute_path_through_poses_action_bt_node
+      - nav2_follow_path_action_bt_node
+      - nav2_back_up_action_bt_node
+      - nav2_spin_action_bt_node
+      - nav2_wait_action_bt_node
+      - nav2_clear_costmap_service_bt_node
+      - nav2_is_stuck_condition_bt_node
+      - nav2_goal_reached_condition_bt_node
+      - nav2_goal_updated_condition_bt_node
+      - nav2_initial_pose_received_condition_bt_node
+      - nav2_reinitialize_global_localization_service_bt_node
+      - nav2_rate_controller_bt_node
+      - nav2_distance_controller_bt_node
+      - nav2_speed_controller_bt_node
+      - nav2_truncate_path_action_bt_node
+      - nav2_goal_updater_node_bt_node
+      - nav2_recovery_node_bt_node
+      - nav2_pipeline_sequence_bt_node
+      - nav2_round_robin_node_bt_node
+      - nav2_transform_available_condition_bt_node
+      - nav2_time_expired_condition_bt_node
+      - nav2_path_expiring_timer_condition_bt_node
+      - nav2_distance_traveled_condition_bt_node
+      - nav2_single_trigger_bt_node
+      - nav2_is_battery_low_condition_bt_node
+      - nav2_navigate_through_poses_action_bt_node
+      - nav2_navigate_to_pose_action_bt_node
+      - nav2_remove_passed_goals_action_bt_node
+      - nav2_planner_selector_bt_node
+      - nav2_controller_selector_bt_node
+      - nav2_goal_checker_selector_bt_node
+
+# ── 8. SMOOTHER SERVER ────────────────────────────────────────
+smoother_server:
+  ros__parameters:
+    use_sim_time: true
+    smoother_plugins: ["simple_smoother"]
+    simple_smoother:
+      plugin: "nav2_smoother::SimpleSmoother"
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: true
+
+# ── 9. BEHAVIOR SERVER (Kurtarma Davranışları) ────────────────
+#  Robot sıkıştığında devreye giren davranışlar.
+behavior_server:
+  ros__parameters:
+    use_sim_time: true
+    costmap_topic: local_costmap/costmap_raw
+    footprint_topic: local_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins:
+      - name: spin
+        type: "nav2_behaviors/Spin"
+      - name: backup
+        type: "nav2_behaviors/BackUp"
+      - name: drive_on_heading
+        type: "nav2_behaviors/DriveOnHeading"
+      - name: wait
+        type: "nav2_behaviors/Wait"
+      - name: assisted_teleop
+        type: "nav2_behaviors/AssistedTeleop"
+
+    spin:
+      simulate_ahead_time: 2.0
+    backup:
+      simulate_ahead_time: 2.0
+      global_frame: odom
+      robot_base_frame: base_footprint
+    drive_on_heading:
+      simulate_ahead_time: 2.0
+      global_frame: odom
+      robot_base_frame: base_footprint
+
+# ── 10. VELOCITY SMOOTHER ─────────────────────────────────────
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: true
+    smoothing_frequency: 20.0
+    scale_velocities: false
+    feedback: "OPEN_LOOP"
+    max_velocity: [0.5, 0.3, 1.0]
+    min_velocity: [-0.3, -0.3, -1.0]
+    max_accel: [1.0, 0.8, 1.5]
+    max_decel: [-1.5, -1.0, -2.0]
+    odom_topic: /robotnik/odom
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0
+
+# ── 11. LIFECYCLE MANAGER ─────────────────────────────────────
+#  Tüm Nav2 node'larının başlatma/durdurma sırasını yönetir.
+lifecycle_manager_navigation:
+  ros__parameters:
+    use_sim_time: true
+    autostart: true
+    node_names:
+      - map_server
+      - amcl
+      - planner_server
+      - controller_server
+      - smoother_server
+      - behavior_server
+      - bt_navigator
+      - velocity_smoother
+
+lifecycle_manager_slam:
+  ros__parameters:
+    use_sim_time: true
+    autostart: true
+    node_names:
+      - slam_toolbox
